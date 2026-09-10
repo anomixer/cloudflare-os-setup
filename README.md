@@ -6,7 +6,12 @@ A simple script to quickly setup and run Cloudflare OS local development environ
 
 ## Why this script exists
 
-The official `cloudflare-os` quick-start assumes you already have a working `.env.local` and all dependencies installed. This script automates the setup process and patches the development server to support LAN access (which upstream removed).
+The official `cloudflare-os` quick-start assumes you already have a working `.env.local` and all dependencies installed. This script automates the setup process and adds a workaround for LAN access (upstream still binds to localhost only).
+
+Upstream status:
+
+- Issue [#86](https://github.com/cloudflare/cloudflare-os/issues/86) (custom port ignored / hardcoded `localhost:8787`) is **fixed** by [PR #126](https://github.com/cloudflare/cloudflare-os/pull/126) (merged 2026-08-10). `pnpm run-local --port 8899` and `VITE_BACKEND_HOST=localhost:8899` now work, including frontend WebSocket and gatekeeper `BASE_URL`.
+- LAN binding (`--address` / `--ip 0.0.0.0`) is still **not supported upstream**. `scripts/run-dev-server.ts` only derives `--port` for wrangler and always binds localhost. So `--lan` here remains a best-effort workaround (see limitations below).
 
 ## Features
 
@@ -15,7 +20,8 @@ The official `cloudflare-os` quick-start assumes you already have a working `.en
 - Clones or updates cloudflare-os repository
 - Installs all dependencies
 - Creates default `.env.local` file
-- Supports local network (LAN) access
+- Supports custom `--port` (passed through to upstream `pnpm run-local --port`)
+- Supports local network (LAN) access via best-effort workaround
 
 ## Usage
 
@@ -36,11 +42,29 @@ chmod +x cloudflare-os-setup.sh
 
 ```bash
 ./cloudflare-os-setup.sh --lan
+./cloudflare-os-setup.sh --lan --port 8899
 ```
 
-This binds the service to `0.0.0.0` instead of `127.0.0.1`, allowing other devices on the same network to access via your LAN IP.
+This sets `VITE_BACKEND_HOST=<LAN_IP>:<PORT>` so gatekeeper `BASE_URL`s advertise a LAN-reachable origin, and runs `pnpm run-local --port <PORT>`.
 
-**Note:** The official cloudflare-os has removed the `--lan` flag. This script uses `wrangler dev --address 0.0.0.0` to implement LAN access.
+> **Limitation:** upstream `scripts/run-dev-server.ts` does not forward `--ip`/`--address` to wrangler, so wrangler itself still listens on localhost. Other devices can only connect if you add a TCP forwarder on `0.0.0.0`, e.g.:
+>
+> ```bash
+> # forward 0.0.0.0:8787 -> 127.0.0.1:8787
+> socat TCP-LISTEN:8787,bind=0.0.0.0,fork TCP:127.0.0.1:8787
+> ```
+>
+> This script does that **only** via documentation — it does not bypass `pnpm run-local` with a raw `wrangler dev` call, because that would skip the frontend build and gatekeeper config generation.
+
+### Custom port
+
+```bash
+./cloudflare-os-setup.sh --port 8899
+```
+
+Passed through as `pnpm run-local --port 8899`. Upstream validates it must be an integer `1-65535`. Equivalent manual form: `VITE_BACKEND_HOST=localhost:8899 pnpm run-local`.
+
+**Note:** There is no upstream `--lan` flag (it never existed). LAN access here is a local workaround, not an upstream feature.
 
 ## Requirements
 
@@ -60,7 +84,8 @@ This binds the service to `0.0.0.0` instead of `127.0.0.1`, allowing other devic
 ## Notes
 
 - First run will clone the entire cloudflare-os repository, which may take some time
-- When using `--lan` option, ensure firewall allows inbound connections on port 8787
+- Upstream restructured local dev entrypoints: `pnpm run-local` is now `node scripts/run-local.ts` (was `scripts/run-local.mjs`), and the server is `scripts/run-dev-server.ts` (was `run-dev-server.js`). Do not call `wrangler dev` directly — it skips the frontend build and gatekeeper `wrangler.dev.jsonc` generation.
+- When using `--lan`/`--port` options, ensure firewall allows inbound connections on the chosen port (default 8787)
 - For production environments, recommend using Cloudflare Tunnel or other secure methods to expose the service
 - Official default binding to `127.0.0.1` is for security reasons
 
@@ -98,7 +123,7 @@ server {
 ## Original Project
 
 - [cloudflare/cloudflare-os](https://github.com/cloudflare/cloudflare-os)
-- [Issue #86: LAN access discussion](https://github.com/cloudflare/cloudflare-os/issues/86)
+- [Issue #86: custom port ignored / hardcoded localhost:8787 (fixed by PR #126)](https://github.com/cloudflare/cloudflare-os/issues/86)
 
 ## License
 

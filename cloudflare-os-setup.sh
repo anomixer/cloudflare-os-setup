@@ -1,25 +1,88 @@
 #!/usr/bin/env bash
-set -e
+set -euo pipefail
 
 # Cloudflare OS Setup Script
 # Original: https://github.com/cloudflare/cloudflare-os
-# Modified: Added --lan option for local network access
+# Upstream #86 (custom port) fixed by PR #126; --lan remains a local workaround
+# because upstream scripts/run-dev-server.ts still binds localhost only.
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 NC='\033[0m'
 
-# Parse arguments
+usage() {
+    cat <<'EOF'
+Usage: ./cloudflare-os-setup.sh [--lan] [--port PORT]
+
+  --lan          Advertise LAN IP via VITE_BACKEND_HOST and run pnpm run-local
+  --port PORT    Custom port (1-65535, default 8787), forwarded to pnpm run-local
+  -h, --help     Show this help
+EOF
+}
+
+# Parse arguments (while/shift: `for ... shift` would skip args)
 LAN_MODE=false
-for arg in "$@"; do
-    case $arg in
+PORT="8787"
+while [ $# -gt 0 ]; do
+    case "$1" in
         --lan)
             LAN_MODE=true
             shift
             ;;
+        --port)
+            if [ $# -lt 2 ]; then
+                echo -e "${RED}--port requires a value (1-65535)${NC}" >&2
+                exit 1
+            fi
+            PORT="$2"
+            shift 2
+            ;;
+        --port=*)
+            PORT="${1#--port=}"
+            shift
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            echo -e "${RED}Unknown argument: $1${NC}" >&2
+            usage >&2
+            exit 1
+            ;;
     esac
 done
+
+if ! [[ "$PORT" =~ ^[0-9]+$ ]] || [ "$PORT" -lt 1 ] || [ "$PORT" -gt 65535 ]; then
+    echo -e "${RED}--port must be an integer between 1 and 65535 (got: $PORT)${NC}" >&2
+    exit 1
+fi
+# Normalize (strip leading zeros to match upstream getDevServerConfig)
+PORT="$((10#$PORT))"
+
+get_lan_ip() {
+    local ip
+    # Linux
+    ip=$(hostname -I 2>/dev/null | awk '{print $1}') || true
+    if [ -n "${ip:-}" ]; then
+        echo "$ip"
+        return 0
+    fi
+    # macOS
+    ip=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null) || true
+    if [ -n "${ip:-}" ]; then
+        echo "$ip"
+        return 0
+    fi
+    # Generic fallback
+    ip=$(ip addr show 2>/dev/null | grep 'inet ' | grep -v '127.0.0.1' | awk '{print $2}' | cut -d'/' -f1 | head -1) || true
+    if [ -n "${ip:-}" ]; then
+        echo "$ip"
+        return 0
+    fi
+    return 1
+}
 
 echo -e "${GREEN}=== Cloudflare OS Setup ===${NC}"
 
@@ -66,32 +129,34 @@ fi
 echo -e "${GREEN}=== Setup Complete ===${NC}"
 echo ""
 
-# Start the development server
+# Start the development server.
+# Always go through `pnpm run-local` (now scripts/run-local.ts upstream):
+# calling `wrangler dev` directly would skip the frontend build and the
+# gatekeeper wrangler.dev.jsonc generation.
 if [ "$LAN_MODE" = true ]; then
-    echo -e "${GREEN}Starting Cloudflare OS in LAN mode (bound to 0.0.0.0)...${NC}"
-    echo -e "${YELLOW}Your LAN IP address:${NC}"
-    hostname -I | awk '{print $1}' || ip addr show | grep 'inet ' | grep -v '127.0.0.1' | awk '{print $2}' | cut -d'/' -f1
+    LAN_IP=$(get_lan_ip) || {
+        echo -e "${RED}Could not detect LAN IP. Run without --lan, or set it manually:${NC}"
+        echo -e "${YELLOW}  VITE_BACKEND_HOST=<YOUR_LAN_IP>:${PORT} pnpm run-local --port ${PORT}${NC}"
+        exit 1
+    }
+    echo -e "${GREEN}Starting Cloudflare OS in LAN mode (port ${PORT})...${NC}"
+    echo -e "${YELLOW}Local: http://localhost:${PORT}${NC}"
+    echo -e "${YELLOW}LAN:   http://${LAN_IP}:${PORT}${NC}"
     echo ""
-    echo -e "${YELLOW}Access from other devices using: http://<YOUR_LAN_IP>:8787${NC}"
+    echo -e "${YELLOW}Note: upstream wrangler still binds localhost only.${NC}"
+    echo -e "${YELLOW}If other devices cannot connect, forward 0.0.0.0:${PORT} -> 127.0.0.1:${PORT}, e.g.:${NC}"
+    echo -e "  socat TCP-LISTEN:${PORT},bind=0.0.0.0,fork TCP:127.0.0.1:${PORT}"
     echo ""
-    
-    # Use wrangler dev with 0.0.0.0 binding
-    if [ -f "wrangler.toml" ]; then
-        pnpm exec wrangler dev --address 0.0.0.0 --port 8787
-    elif [ -f "wrangler.json" ]; then
-        pnpm exec wrangler dev --address 0.0.0.0 --port 8787
-    else
-        WRANGLER_CONFIG=$(find . -name "wrangler.toml" -o -name "wrangler.json" | head -1)
-        if [ -n "$WRANGLER_CONFIG" ]; then
-            pnpm exec wrangler dev --address 0.0.0.0 --port 8787
-        else
-            echo -e "${RED}No wrangler config found. Using default run-local (localhost only)${NC}"
-            pnpm run-local
-        fi
-    fi
+    export VITE_BACKEND_HOST="${LAN_IP}:${PORT}"
+    # --port wins over VITE_BACKEND_HOST upstream; pass both so they agree.
+    pnpm run-local --port "${PORT}"
 else
-    echo -e "${GREEN}Starting Cloudflare OS in localhost mode...${NC}"
-    echo -e "${YELLOW}Access at: http://localhost:8787${NC}"
+    echo -e "${GREEN}Starting Cloudflare OS in localhost mode (port ${PORT})...${NC}"
+    echo -e "${YELLOW}Access at: http://localhost:${PORT}${NC}"
     echo ""
-    pnpm run-local
+    if [ "$PORT" = "8787" ]; then
+        pnpm run-local
+    else
+        pnpm run-local --port "${PORT}"
+    fi
 fi

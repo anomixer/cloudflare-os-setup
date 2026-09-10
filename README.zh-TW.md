@@ -6,7 +6,12 @@
 
 ## 為什麼有這個腳本
 
-官方的 `cloudflare-os` 快速啟動假設你已經有可用的 `.env.local` 和所有依賴安裝完成。這個腳本自動化設置過程，並修補開發服務器以支持 LAN 訪問（官方已移除的功能）。
+官方的 `cloudflare-os` 快速啟動假設你已經有可用的 `.env.local` 和所有依賴安裝完成。這個腳本自動化設置過程，並為 LAN 訪問提供 workaround（上游目前仍只綁定 localhost）。
+
+上游狀態：
+
+- Issue [#86](https://github.com/cloudflare/cloudflare-os/issues/86)（自訂 port 被忽略 / `localhost:8787` 寫死）已由 [PR #126](https://github.com/cloudflare/cloudflare-os/pull/126) 修復（2026-08-10 合併）。`pnpm run-local --port 8899` 與 `VITE_BACKEND_HOST=localhost:8899` 現在可用，前端 WebSocket 與 gatekeeper `BASE_URL` 都會跟著走。
+- LAN 綁定（`--address` / `--ip 0.0.0.0`）上游仍**不支援**。`scripts/run-dev-server.ts` 只會推導 `--port` 給 wrangler，本身仍綁 localhost。所以這裡的 `--lan` 仍是 best-effort workaround（限制見下）。
 
 ## 功能
 
@@ -15,7 +20,8 @@
 - 克隆或更新 cloudflare-os 倉庫
 - 安裝所有依賴
 - 創建默認 `.env.local` 文件
-- 支持本地網絡（LAN）訪問
+- 支持自訂 `--port`（轉交給上游 `pnpm run-local --port`）
+- 支持本地網絡（LAN）訪問（best-effort workaround）
 
 ## 使用方式
 
@@ -36,11 +42,29 @@ chmod +x cloudflare-os-setup.sh
 
 ```bash
 ./cloudflare-os-setup.sh --lan
+./cloudflare-os-setup.sh --lan --port 8899
 ```
 
-這會將服務綁定到 `0.0.0.0` 而不是 `127.0.0.1`，讓同一網絡中的其他設備可以通過你的 LAN IP 訪問。
+這會設置 `VITE_BACKEND_HOST=<LAN_IP>:<PORT>` 讓 gatekeeper `BASE_URL` 使用 LAN 可達的 origin，並執行 `pnpm run-local --port <PORT>`。
 
-**注意：** 官方 cloudflare-os 已移除 `--lan` flag，此腳本使用 `wrangler dev --address 0.0.0.0` 實現 LAN 訪問。
+> **限制：** 上游 `scripts/run-dev-server.ts` 不會把 `--ip`/`--address` 轉給 wrangler，所以 wrangler 本身仍只聽 localhost。其他設備要連線，必須另加 TCP forwarder，例如：
+>
+> ```bash
+> # forward 0.0.0.0:8787 -> 127.0.0.1:8787
+> socat TCP-LISTEN:8787,bind=0.0.0.0,fork TCP:127.0.0.1:8787
+> ```
+>
+> 本腳本刻意**不**用 raw `wrangler dev` 繞過 `pnpm run-local`，因為那會跳過前端 build 與 gatekeeper `wrangler.dev.jsonc` 生成，一定會壞。
+
+### 自訂 port
+
+```bash
+./cloudflare-os-setup.sh --port 8899
+```
+
+會轉為 `pnpm run-local --port 8899`。上游會驗證必須是整數 `1-65535`。等價手動寫法：`VITE_BACKEND_HOST=localhost:8899 pnpm run-local`。
+
+**注意：** 上游從來沒有 `--lan` flag。LAN 訪問是本地 workaround，不是上游功能。
 
 ## 系統要求
 
@@ -60,7 +84,8 @@ chmod +x cloudflare-os-setup.sh
 ## 注意事項
 
 - 首次運行會克隆整個 cloudflare-os 倉庫，可能需要一些時間
-- 使用 `--lan` 選項時，請確保防火牆允許 8787 端口的入站連接
+- 上游本地開發入口已重構：`pnpm run-local` 現在是 `node scripts/run-local.ts`（舊為 `scripts/run-local.mjs`），server 是 `scripts/run-dev-server.ts`（舊為 `run-dev-server.js`）。不要直接呼叫 `wrangler dev`——會跳過前端 build 與 gatekeeper `wrangler.dev.jsonc` 生成。
+- 使用 `--lan`/`--port` 選項時，請確保防火牆允許所選 port 的入站連接（預設 8787）
 - 生產環境建議使用 Cloudflare Tunnel 或其他安全方式暴露服務
 - 官方默認只綁定 `127.0.0.1` 是出於安全考慮
 
@@ -98,7 +123,7 @@ server {
 ## 原始項目
 
 - [cloudflare/cloudflare-os](https://github.com/cloudflare/cloudflare-os)
-- [Issue #86: LAN access discussion](https://github.com/cloudflare/cloudflare-os/issues/86)
+- [Issue #86: 自訂 port 被忽略 / localhost:8787 寫死（已由 PR #126 修復）](https://github.com/cloudflare/cloudflare-os/issues/86)
 
 ## License
 
