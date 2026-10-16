@@ -148,8 +148,11 @@ if [ "$LAN_MODE" = true ]; then
     echo -e "  socat TCP-LISTEN:${PORT},bind=0.0.0.0,fork TCP:127.0.0.1:${PORT}"
     echo ""
     export VITE_BACKEND_HOST="${LAN_IP}:${PORT}"
-    # --port wins over VITE_BACKEND_HOST upstream; pass both so they agree.
-    pnpm run-local --port "${PORT}"
+    # Do not pass `--port` here: upstream `dev-server-config.ts` prioritizes CLI `--port`
+    # and resets `backendHost` to `localhost:<PORT>`, ignoring `VITE_BACKEND_HOST`.
+    # When `--port` is omitted, upstream parses the port from VITE_BACKEND_HOST
+    # for wrangler while keeping the LAN IP for gatekeeper BASE_URLs.
+    pnpm run-local
 else
     echo -e "${GREEN}Starting Cloudflare OS in localhost mode (port ${PORT})...${NC}"
     echo -e "${YELLOW}Access at: http://localhost:${PORT}${NC}"

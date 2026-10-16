@@ -45,7 +45,7 @@ chmod +x cloudflare-os-setup.sh
 ./cloudflare-os-setup.sh --lan --port 8899
 ```
 
-This sets `VITE_BACKEND_HOST=<LAN_IP>:<PORT>` so gatekeeper `BASE_URL`s advertise a LAN-reachable origin, and runs `pnpm run-local --port <PORT>`.
+This sets `VITE_BACKEND_HOST=<LAN_IP>:<PORT>` so gatekeeper `BASE_URL`s advertise a LAN-reachable origin, and runs `pnpm run-local` (without `--port`, because upstream `dev-server-config.ts` prioritizes CLI `--port` and overrides `backendHost` back to `localhost:<PORT>`). Upstream automatically derives the port for wrangler from `VITE_BACKEND_HOST`.
 
 > **Limitation:** upstream `scripts/run-dev-server.ts` does not forward `--ip`/`--address` to wrangler, so wrangler itself still listens on localhost. Other devices can only connect if you add a TCP forwarder on `0.0.0.0`, e.g.:
 >

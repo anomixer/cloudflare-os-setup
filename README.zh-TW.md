@@ -45,7 +45,7 @@ chmod +x cloudflare-os-setup.sh
 ./cloudflare-os-setup.sh --lan --port 8899
 ```
 
-這會設置 `VITE_BACKEND_HOST=<LAN_IP>:<PORT>` 讓 gatekeeper `BASE_URL` 使用 LAN 可達的 origin，並執行 `pnpm run-local --port <PORT>`。
+這會設置 `VITE_BACKEND_HOST=<LAN_IP>:<PORT>` 讓 gatekeeper `BASE_URL` 使用 LAN 可達的 origin，並執行 `pnpm run-local`（不帶 `--port`，避免上游 `dev-server-config.ts` 的優先級邏輯將 `backendHost` 強制覆蓋回 `localhost:<PORT>`）。上游會自動從 `VITE_BACKEND_HOST` 擷取該 port 給 wrangler。
 
 > **限制：** 上游 `scripts/run-dev-server.ts` 不會把 `--ip`/`--address` 轉給 wrangler，所以 wrangler 本身仍只聽 localhost。其他設備要連線，必須另加 TCP forwarder，例如：
 >
