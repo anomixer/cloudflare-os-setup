@@ -95,9 +95,15 @@ if ! command -v pnpm &> /dev/null; then
 fi
 
 echo -e "${YELLOW}Checking Node.js version...${NC}"
-NODE_VERSION=$(node -v | cut -d'v' -f2 | cut -d'.' -f1)
-if [ "$NODE_VERSION" -lt 20 ]; then
-    echo -e "${RED}Node.js version must be 20 or higher${NC}"
+if ! command -v node &> /dev/null; then
+    echo -e "${RED}Node.js not found. Please install Node.js 22.18.0 or higher.${NC}"
+    exit 1
+fi
+NODE_RAW=$(node -v)
+NODE_VER="${NODE_RAW#v}"
+IFS='.' read -r NODE_MAJOR NODE_MINOR _ <<< "${NODE_VER%%-*}"
+if [ "$NODE_MAJOR" -lt 22 ] || { [ "$NODE_MAJOR" -eq 22 ] && [ "${NODE_MINOR:-0}" -lt 18 ]; }; then
+    echo -e "${RED}Node.js version must be 22.18.0 or higher for native TypeScript scripts (found: ${NODE_RAW})${NC}"
     exit 1
 fi
 
@@ -117,12 +123,12 @@ echo -e "${YELLOW}Installing dependencies...${NC}"
 cd cloudflare-os
 pnpm install
 
-# Create .env.local if not exists
-if [ ! -f .env.local ]; then
-    echo -e "${YELLOW}Creating .env.local...${NC}"
-    cat > .env.local << 'EOF'
-# Cloudflare OS Environment Variables
-# Edit these values as needed
+# Create .dev.vars if not exists (loaded by upstream scripts/run-dev-server.ts)
+if [ ! -f .dev.vars ]; then
+    echo -e "${YELLOW}Creating .dev.vars...${NC}"
+    cat > .dev.vars << 'EOF'
+# Cloudflare OS Local Dev Environment Variables
+# Loaded automatically by scripts/run-dev-server.ts (gitignored upstream)
 EOF
 fi
 
@@ -136,7 +142,7 @@ echo ""
 if [ "$LAN_MODE" = true ]; then
     LAN_IP=$(get_lan_ip) || {
         echo -e "${RED}Could not detect LAN IP. Run without --lan, or set it manually:${NC}"
-        echo -e "${YELLOW}  VITE_BACKEND_HOST=<YOUR_LAN_IP>:${PORT} pnpm run-local --port ${PORT}${NC}"
+        echo -e "${YELLOW}  VITE_BACKEND_HOST=<YOUR_LAN_IP>:${PORT} pnpm run-local${NC}"
         exit 1
     }
     echo -e "${GREEN}Starting Cloudflare OS in LAN mode (port ${PORT})...${NC}"

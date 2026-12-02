@@ -6,7 +6,7 @@ A simple script to quickly setup and run Cloudflare OS local development environ
 
 ## Why this script exists
 
-The official `cloudflare-os` quick-start assumes you already have a working `.env.local` and all dependencies installed. This script automates the setup process and adds a workaround for LAN access (upstream still binds to localhost only).
+The official `cloudflare-os` quick-start assumes you already have a working `.dev.vars` and all dependencies installed. This script automates the setup process and adds a workaround for LAN access (upstream still binds to localhost only).
 
 Upstream status:
 
@@ -16,10 +16,10 @@ Upstream status:
 ## Features
 
 - Automatically installs pnpm (if not installed)
-- Checks Node.js version (requires v20+)
+- Checks Node.js version (requires v22.18.0+)
 - Clones or updates cloudflare-os repository
 - Installs all dependencies
-- Creates default `.env.local` file
+- Creates default `.dev.vars` file
 - Supports custom `--port` (passed through to upstream `pnpm run-local --port`)
 - Supports local network (LAN) access via best-effort workaround
 
@@ -68,7 +68,7 @@ Passed through as `pnpm run-local --port 8899`. Upstream validates it must be an
 
 ## Requirements
 
-- Node.js 20 or higher
+- Node.js 22.18.0 or higher (required for upstream native TypeScript execution of `scripts/*.ts`)
 - Linux/macOS (requires bash)
 - Network connection (for cloning repository and installing dependencies)
 
@@ -78,7 +78,7 @@ Passed through as `pnpm run-local --port 8899`. Upstream validates it must be an
 2. Verify Node.js version
 3. Clone/update cloudflare-os repository
 4. Install npm dependencies
-5. Create `.env.local` configuration file
+5. Create `.dev.vars` configuration file
 6. Start development server
 
 ## Notes

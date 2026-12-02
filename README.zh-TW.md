@@ -6,7 +6,7 @@
 
 ## 為什麼有這個腳本
 
-官方的 `cloudflare-os` 快速啟動假設你已經有可用的 `.env.local` 和所有依賴安裝完成。這個腳本自動化設置過程，並為 LAN 訪問提供 workaround（上游目前仍只綁定 localhost）。
+官方的 `cloudflare-os` 快速啟動假設你已經有可用的 `.dev.vars` 和所有依賴安裝完成。這個腳本自動化設置過程，並為 LAN 訪問提供 workaround（上游目前仍只綁定 localhost）。
 
 上游狀態：
 
@@ -16,10 +16,10 @@
 ## 功能
 
 - 自動安裝 pnpm（如果未安裝）
-- 檢查 Node.js 版本（需要 v20+）
+- 檢查 Node.js 版本（需要 v22.18.0+）
 - 克隆或更新 cloudflare-os 倉庫
 - 安裝所有依賴
-- 創建默認 `.env.local` 文件
+- 創建默認 `.dev.vars` 文件
 - 支持自訂 `--port`（轉交給上游 `pnpm run-local --port`）
 - 支持本地網絡（LAN）訪問（best-effort workaround）
 
@@ -68,7 +68,7 @@ chmod +x cloudflare-os-setup.sh
 
 ## 系統要求
 
-- Node.js 20 或更高版本
+- Node.js 22.18.0 或更高版本（上游直接以 Node 原生執行 `scripts/*.ts` 所需）
 - Linux/macOS（需要 bash）
 - 網絡連接（用於克隆倉庫和安裝依賴）
 
@@ -78,7 +78,7 @@ chmod +x cloudflare-os-setup.sh
 2. 驗證 Node.js 版本
 3. 克隆/更新 cloudflare-os 倉庫
 4. 安裝 npm 依賴
-5. 創建 `.env.local` 配置文件
+5. 創建 `.dev.vars` 配置文件
 6. 啟動開發服務器
 
 ## 注意事項
